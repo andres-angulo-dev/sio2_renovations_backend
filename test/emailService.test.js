@@ -1,6 +1,8 @@
-// Checks who the contact e-mails claim to come from.
+// Checks who the e-mails of the contact forms claim to come from.
 // The mail provider refuses any message whose From address is not the
-// authenticated mailbox, so the visitor's address must only appear in Reply-To.
+// authenticated mailbox. Every message therefore leaves from that mailbox, and
+// Reply-To says where an answer goes: to the visitor for a form, to the company
+// inbox for an acknowledgment.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +22,11 @@ process.env.COMPANY = 'Company';
 // the addresses. The real header lines are checked in emailHeaders.test.js.
 stubTransporter({ jsonTransport: true });
 
-const { sendCustomerContactEmail, sendPartnerContactEmail } = require('../services/emailService');
+const {
+  sendCustomerContactEmail,
+  sendPartnerContactEmail,
+  sendAcknowledgmentEmail,
+} = require('../services/emailService');
 
 /**
  * Sends a form through the stub transporter and returns the built message.
@@ -64,5 +70,34 @@ for (const [formName, send] of [
   test(`${formName} form: a name with quotes cannot change the From address`, async () => {
     const message = await buildMessage(send, { ...visitor, lastName: 'Eve" <eve@evil.test>' });
     assert.equal(message.from.address, LOGIN_MAILBOX);
+  });
+
+  test(`${formName} form: a name with quotes cannot change the Reply-To address`, async () => {
+    const message = await buildMessage(send, { ...visitor, lastName: 'Eve" <eve@evil.test>' });
+    assert.deepEqual(message.replyTo.map((entry) => entry.address), [VISITOR_ADDRESS]);
+  });
+}
+
+// The acknowledgment goes the other way, from the company to the visitor. The mail
+// provider's rule is about who sends, so it covers this message too.
+// The request decides which template is used: a customer request carries a request
+// type, a partner request does not.
+const acknowledgedRequests = {
+  customer: visitor,
+  partner: { ...visitor, requestType: undefined },
+};
+
+for (const [formName, request] of Object.entries(acknowledgedRequests)) {
+  test(`acknowledgment of a ${formName} request: sent under the company name from the mailbox the server logs in with`, async () => {
+    const message = await buildMessage(sendAcknowledgmentEmail, request);
+    assert.equal(message.from.address, LOGIN_MAILBOX);
+    assert.equal(message.from.name, 'Company');
+  });
+
+  test(`acknowledgment of a ${formName} request: a reply reaches the inbox that receives the forms`, async () => {
+    const message = await buildMessage(sendAcknowledgmentEmail, request);
+    // A message without Reply-To must fail the comparison, not crash the test
+    const replyAddresses = (message.replyTo || []).map((entry) => entry.address);
+    assert.deepEqual(replyAddresses, [INBOX_ADDRESS]);
   });
 }

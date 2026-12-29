@@ -72,7 +72,11 @@ async function sendAcknowledgmentEmail(data) {
   const html = data.requestType == null ? buildPartnerTemplate(data) : buildCustomerTemplate(data);
 
   const mailOptions = {
-    from: `"${process.env.COMPANY}" <${process.env.MAIL}>`,
+    // Same provider rule as for the forms: From must be the mailbox the server logs in
+    // with (MAIL_USERNAME), even if another address (MAIL) receives the forms.
+    from: { name: process.env.COMPANY, address: process.env.MAIL_USERNAME },
+    // A visitor who answers the acknowledgment must reach the inbox that handles the forms
+    replyTo: process.env.MAIL,
     to: data.email,
     subject: `Accusé de réception automatique`,
     attachments: data.files || [],
