@@ -1,8 +1,11 @@
 const moment = require('moment');
 require('moment/locale/fr');
+const { escapeHtml } = require('../../modules/escapeHtml');
 
 moment.locale('fr');
 
+// Every value typed by the visitor goes through escapeHtml: this e-mail leaves from the
+// company mailbox, so nobody may choose its links, images or layout.
 // Acknowledgment of receipt to the partner
 function buildPartnerTemplate({lastName, firstName, email, company, phone, message}) {
   const formattedDate = moment().format('D MMMM YYYY [à] HH:mm');
@@ -26,7 +29,7 @@ function buildPartnerTemplate({lastName, firstName, email, company, phone, messa
           <td width="10%" style="background-color:#f39220; height:60px;"></td> <!-- box n°4 -->
           
           <td width="20%" style="background-color:#ffffff; height:60px; border-top:1px solid #cccccc; border-left:1px solid #cccccc; border-right:1px solid #cccccc; text-align:left; padding:20px; font-family:Arial, sans-serif; font-size:24px;">
-            <p style="margin:20px 0 15px 0;">Bonjour ${firstName} ${lastName},</p>
+            <p style="margin:20px 0 15px 0;">Bonjour ${escapeHtml(firstName)} ${escapeHtml(lastName)},</p>
           </td> <!-- box n°5 -->
           
           <td width="10%" style="background-color:#f39220; height:60px;"></td> <!-- box n°6 -->
@@ -42,7 +45,7 @@ function buildPartnerTemplate({lastName, firstName, email, company, phone, messa
             <p style="margin:0 0 15px 0;">Nous reviendrons vers vous dans les plus brefs délais.</p>
             <p style="margin:0 0 20px 0;">Bien cordialement.<br>L’équipe ${process.env.COMPANY}</p>
             <div style="width: 100%; height: 2px; background-color: rgba(0, 0, 0, 0.4)"></div>
-            <p style="margin: 15px 0 15px 0; font-size:13px; font-style: italic">Demande reçu : <br>"${message}"</p>
+            <p style="margin: 15px 0 15px 0; font-size:13px; font-style: italic">Demande reçu : <br>"${escapeHtml(message)}"</p>
             <div style="width: 100%; height: 2px; background-color: rgba(0, 0, 0, 0.4)"></div>
             <p style="margin-top:20px; font-size:13px; color:#888;"><i>${process.env.COMPANY} ⓒ Tous droits réservés</i></p>
           </td> <!-- box n°8 -->

@@ -1,34 +1,33 @@
 const { sendPartnerContactEmail, sendAcknowledgmentEmail } = require('../services/emailService');
-const { checkBody } = require('../modules/checkBody');
+const { validateContactForm } = require('../modules/contactForm');
 
+const PARTNER_FORM = {
+  fields: ['lastName', 'firstName', 'email', 'company', 'phone', 'message'],
+  required: ['lastName', 'email', 'message'],
+};
+
+/**
+ * Receives the partner form: sends the request to the company, then an acknowledgment
+ * to the visitor. A failed acknowledgment does not fail the request.
+ */
 exports.handlePartnerContactForm = async (req, res) => {
-    if (!checkBody(req.body, ['lastName', 'email', 'message',])) {
-        res.json({ result: false, error: 'Missing or empty fields'});
-        return;
-    }
+    // Refusals answer 200 with result: false, the only form the site displays in full
+    const { data, error: refusal } = validateContactForm(req.body, PARTNER_FORM);
+    if (refusal) return res.json({ result: false, error: refusal });
 
-    const { lastName, firstName, email, company, phone, message } = req.body;
+    try {
+        await sendPartnerContactEmail(data);
 
-    const patternMail = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
-    const emailCheck = patternMail.test(email);
-
-    if (emailCheck) {
         try {
-            await sendPartnerContactEmail({ lastName, firstName, email, company, phone, message });
+            await sendAcknowledgmentEmail(data);
+        } catch (error) {
+            console.warn('Acknowledgment email was not sent: ', error.message);
+        }
 
-            try {
-                await sendAcknowledgmentEmail({ firstName, lastName, email, message });
-            } catch(error) {
-                console.warn('Acknowledgment email was not sent:' , error.measage);
-            }
-
-            return res.status(200).json({ result: true, success: 'Email sent successfully'}) //, message: sendPartnerContactEmail.message})
-        
-        } catch(error) {
-            console.error('❌ Error details: ', error); // Log full error
-            return res.status(500).json({ result: false, error: 'Failed to send email', details: error.message});
-        }   
-    } else {
-        res.json({ result: false, error: 'Email is not valid' });
+        return res.status(200).json({ result: true, success: 'Email sent successfully' });
+    } catch (error) {
+        // The details stay in the server log: they can name the mailbox or the mail server
+        console.error('❌ Error details: ', error);
+        return res.status(500).json({ result: false, error: 'Failed to send email' });
     }
-}
+};
