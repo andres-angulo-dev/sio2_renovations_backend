@@ -96,7 +96,7 @@ const forms = [
 
 // --- Text typed by the visitor -------------------------------------------------
 
-const HTML_PAYLOAD = '<a href="https://evil.test">x</a><img src=y>';
+const HTML_PAYLOAD = '<a href="http://e.test">x</a><img src=y>';
 
 for (const [formName, post] of forms) {
   const typedFields = ['lastName', 'firstName', 'message'];
@@ -106,9 +106,9 @@ for (const [formName, post] of forms) {
     test(`${formName} form: HTML typed in "${field}" is shown as text in the acknowledgment`, async () => {
       await post({ [field]: HTML_PAYLOAD });
       const { html } = acknowledgment();
-      assert.ok(!html.includes('<a href'), 'a link typed by the visitor is live');
+      assert.ok(!html.includes('<a href="http://e.test"'), 'a link typed by the visitor is live');
       assert.ok(!html.includes('<img src=y'), 'an image typed by the visitor is live');
-      assert.ok(html.includes('&lt;a href=&quot;https://evil.test&quot;&gt;x&lt;/a&gt;'), 'the text typed is missing');
+      assert.ok(html.includes('&lt;a href=&quot;http://e.test&quot;&gt;x&lt;/a&gt;'), 'the text typed is missing');
     });
   }
 }
@@ -252,4 +252,45 @@ test('customer form: a file over the size limit is refused with a reason', async
 test('customer form: a file name keeps its accents and loses its path', async () => {
   await postCustomerForm({}, [{ name: '../été à Paris.JPEG', content: jpeg }]);
   assert.equal(sentMessages[0].attachments[0].filename, 'été à Paris.jpeg');
+});
+
+// --- E-mail received by the company ---------------------------------------------------
+
+/** @returns {object|undefined} the message addressed to the company, if any */
+const companyMessage = () => sentMessages.find((message) => message.to[0].address === INBOX_ADDRESS);
+
+for (const [formName, post] of forms) {
+  const typedFields = ['lastName', 'firstName', 'company', 'phone', 'message'];
+  if (formName === 'customer') typedFields.push('requestType', 'typeWork', 'startDate', 'address');
+
+  for (const field of typedFields) {
+    test(`${formName} form: HTML typed in "${field}" is shown as text to the company`, async () => {
+      await post({ [field]: HTML_PAYLOAD });
+      const { html } = companyMessage();
+      assert.ok(!html.includes('<a href="http://e.test"'), 'a link typed by the visitor is live');
+      assert.ok(!html.includes('<img src=y'), 'an image typed by the visitor is live');
+      assert.ok(html.includes('&lt;a href=&quot;http://e.test&quot;&gt;x&lt;/a&gt;'), 'the text typed is missing');
+    });
+  }
+
+  test(`${formName} form: every detail reaches the company, in the HTML and in the plain text`, async () => {
+    const details = { company: 'Acme', phone: '0600000000', message: 'First line\nSecond line' };
+    if (formName === 'customer') Object.assign(details, { typeWork: 'Walls,Floor', startDate: 'March', address: 'Paris' });
+    await post(details);
+    const { html, text } = companyMessage();
+    const expected = ['Martin', 'Anne', VISITOR_ADDRESS, 'Acme', '0600000000', 'First line', 'Second line'];
+    if (formName === 'customer') expected.push('Quote', 'Walls, Floor', 'March', 'Paris');
+    for (const value of expected) {
+      assert.ok(html.includes(value), `missing in the HTML: ${value}`);
+      assert.ok(text.includes(value), `missing in the plain text: ${value}`);
+    }
+  });
+}
+
+test('the subject says which form was used and who wrote', async () => {
+  await postCustomerForm();
+  assert.equal(companyMessage().subject, 'Nouvelle demande client - Anne Martin : Quote');
+  sentMessages = [];
+  await postPartnerForm({ firstName: '' });
+  assert.equal(companyMessage().subject, 'Nouvelle demande partenaire - Martin');
 });

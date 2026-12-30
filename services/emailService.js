@@ -1,6 +1,6 @@
 const transporter = require('../config/emailConfig');
-const { buildPartnerTemplate } = require('../services/templates/partnerTemplate');
-const { buildCustomerTemplate } = require('../services/templates/customerTemplate');
+const { buildAcknowledgmentTemplate } = require('./templates/acknowledgmentTemplate');
+const { buildCompanyTemplate } = require('./templates/companyTemplate');
 
 /**
  * Sender fields for a message that relays a visitor's form to the company mailbox.
@@ -22,20 +22,21 @@ function visitorSenderFields(data) {
   };
 }
 
+/**
+ * @param {{ firstName?: string, lastName: string }} data - form fields
+ * @returns {string} first name and last name, or the last name alone
+ */
+function visitorFullName({ firstName, lastName }) {
+  return `${firstName ?? ''} ${lastName}`.trim();
+}
+
 // Sending the partner form to your own mailbox
 async function sendPartnerContactEmail(data) {
   const mailOptions = {
     ...visitorSenderFields(data),
     to: process.env.MAIL,
-    subject: `PARTNER FORM - New contact message by ${data.lastName}`,
-    text: `
-    LastName: ${data.lastName}
-    FirstName: ${data.firstName}
-    Company: ${data.company || "N/A"}
-    Phone: ${data.phone || "N/A"}
-
-    ${data.message}
-    `
+    subject: `Nouvelle demande partenaire - ${visitorFullName(data)}`,
+    ...buildCompanyTemplate(data, 'partenaire'),
   };
   
   return transporter.sendMail(mailOptions);
@@ -47,21 +48,9 @@ async function sendCustomerContactEmail(data) {
   const mailOptions = {
     ...visitorSenderFields(data),
     to: process.env.MAIL,
-    subject: `CUSTOMER FORM - New contact message by ${data.lastName} : ${data.requestType}`,
+    subject: `Nouvelle demande client - ${visitorFullName(data)} : ${data.requestType}`,
     attachments: data.files || [],
-    text: `
-      LastName: ${data.lastName}
-      FirstName: ${data.firstName}
-      Company: ${data.company || "N/A"}
-      Phone: ${data.phone || "N/A"}
-
-      Requet type: ${data.requestType}
-      Type of work: ${data.typeWork}
-      Start date: ${data.startDate}
-      localisation: ${data.address}
-
-      ${data.message}
-    `,
+    ...buildCompanyTemplate(data, 'client'),
   };
   
   return transporter.sendMail(mailOptions);
@@ -69,8 +58,6 @@ async function sendCustomerContactEmail(data) {
 
 // Acknowledgment of receipt to the customer
 async function sendAcknowledgmentEmail(data) {
-  const html = data.requestType == null ? buildPartnerTemplate(data) : buildCustomerTemplate(data);
-
   const mailOptions = {
     // Same provider rule as for the forms: From must be the mailbox the server logs in
     // with (MAIL_USERNAME), even if another address (MAIL) receives the forms.
@@ -80,7 +67,7 @@ async function sendAcknowledgmentEmail(data) {
     to: data.email,
     subject: `Accusé de réception automatique`,
     attachments: data.files || [],
-    html: html
+    html: buildAcknowledgmentTemplate(data),
   }
 
    return transporter.sendMail(mailOptions);
